@@ -16,6 +16,17 @@ services:
     ports:
       - "5432:5432"
 
+  resource-db-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: resource-db-exporter
+    depends_on:
+      resource-db:
+        condition: service_healthy
+    environment:
+      DATA_SOURCE_NAME: ${RESOURCE_DB_EXPORTER_DATA_SOURCE_NAME}
+    ports:
+      - "9188:9187"
+
   pgadmin:
     image: dpage/pgadmin4
     container_name: ms_pgadmin
@@ -45,6 +56,16 @@ services:
     ports:
       - "5434:5432"
 
+  storage-db-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: storage-db-exporter
+    depends_on:
+      storage-db:
+        condition: service_healthy
+    environment:
+      DATA_SOURCE_NAME: ${STORAGE_DB_EXPORTER_DATA_SOURCE_NAME}
+    ports:
+      - "9189:9187"
 
   song-db:
     image: postgres:17-alpine
@@ -62,6 +83,17 @@ services:
       - ./init-scripts/song-db:/docker-entrypoint-initdb.d:ro
     ports:
       - "5433:5432"
+
+  song-db-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: song-db-exporter
+    depends_on:
+      song-db:
+        condition: service_healthy
+    environment:
+      DATA_SOURCE_NAME: ${SONG_DB_EXPORTER_DATA_SOURCE_NAME}
+    ports:
+      - "9190:9187"
 
   localstack:
     container_name: s3
@@ -90,6 +122,7 @@ services:
       SONG_DB_PASSWORD: ${SONG_DB_PASSWORD}
       DISCOVERY_SERVICE_URL: ${DISCOVERY_SERVICE_URL}
       CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
+      OTLP_EXPORTER_ENDPOINT: ${OTLP_EXPORTER_ENDPOINT}
     healthcheck:
       test: [ "CMD-SHELL",
               "wget -q --spider  http://localhost:8082/actuator/health/readiness || exit 1" ]
@@ -123,6 +156,7 @@ services:
       AWS_S3_BUCKET_PERMANENT: ${AWS_S3_BUCKET_PERMANENT}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
       CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
+      OTLP_EXPORTER_ENDPOINT: ${OTLP_EXPORTER_ENDPOINT}
     healthcheck:
       test: [ "CMD-SHELL",
               "wget -q --spider http://localhost:8081/actuator/health/readiness || exit 1" ]
@@ -151,6 +185,7 @@ services:
       RESOURCE_SERVICE_URL: ${RESOURCE_SERVICE_URL}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
       CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
+      OTLP_EXPORTER_ENDPOINT: ${OTLP_EXPORTER_ENDPOINT}
     healthcheck:
       test: [ "CMD-SHELL",
               "wget -q --spider http://localhost:8083/actuator/health/readiness || exit 1" ]
@@ -179,6 +214,7 @@ services:
       STORAGE_DB_URL: ${STORAGE_DB_URL}
       STORAGE_DB_USER: ${STORAGE_DB_USER}
       STORAGE_DB_PASSWORD: ${STORAGE_DB_PASSWORD}
+      OTLP_EXPORTER_ENDPOINT: ${OTLP_EXPORTER_ENDPOINT}
     healthcheck:
       test: [ "CMD-SHELL",
               "wget -q --spider http://localhost:8084/actuator/health/readiness || exit 1" ]
@@ -224,6 +260,7 @@ services:
     environment:
       CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
       DISCOVERY_SERVICE_URL: ${DISCOVERY_SERVICE_URL}
+      OTLP_EXPORTER_ENDPOINT: ${OTLP_EXPORTER_ENDPOINT}
     depends_on:
       config-service:
         condition: service_healthy
@@ -278,6 +315,17 @@ services:
       retries: 5
       start_period: 30s
 
+  kafka-exporter:
+    image: danielqsj/kafka-exporter
+    container_name: kafka-exporter
+    command:
+      - --kafka.server=kafka:29092
+    ports:
+      - "9308:9308"
+    depends_on:
+      kafka:
+        condition: service_healthy
+
   kafka-ua:
     image: ghcr.io/kafbat/kafka-ui:latest
     ports:
@@ -291,5 +339,103 @@ services:
       DYNAMIC_CONFIG_ENABLED: 'true'
     restart: unless-stopped
 
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  loki:
+    image: grafana/loki:2.9.2
+    container_name: loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/loki-config.yaml
+    user: "root"
+    volumes:
+      - ./infra/loki/loki-config.yaml:/etc/loki/loki-config.yaml
+      - loki_chunks:/tmp/loki/chunks
+      - loki_index:/tmp/loki/index
+      - loki_rules:/tmp/loki/rules
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://localhost:3100/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  tempo:
+    image: grafana/tempo:2.4.1
+    container_name: tempo
+    ports:
+      - "3200:3200"
+    command: [ "-config.file=/etc/tempo/tempo.yaml" ]
+    volumes:
+      - ./infra/tempo/tempo.yaml:/etc/tempo/tempo.yaml
+      - tempo_data:/var/tempo
+
+  alloy:
+    image: grafana/alloy:latest
+    container_name: alloy
+    user: root
+    ports:
+      - "9080:9080" #http ui
+      - "4317:4317" #OTLP gRPC
+      - "4318:4318" #OTLP http
+    volumes:
+      - ./infra/alloy/config.alloy:/etc/alloy/config.alloy
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/log:/var/log:ro
+    environment:
+      GRAFANA_LOKI_URL: http://loki:3100/loki/api/v1/push
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:9080
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+
+  grafana:
+    image: grafana/grafana:10.3.1
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+      tempo:
+        condition: service_started
+      alloy:
+        condition: service_started
+    environment:
+      GF_AUTH_ANONIMUS_ENABLED: true
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_METRICS_ENABLED: true
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning
+      - ./infra/grafana/dashboards:/var/libs/grafana/dashboards
+      #- nexus-data:/nexus-data
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+
 volumes:
   pgadmin:
+  loki_chunks:
+  loki_index:
+  loki_rules:
+  loki_data:
+  tempo_data:
+

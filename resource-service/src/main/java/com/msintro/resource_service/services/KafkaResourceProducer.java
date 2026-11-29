@@ -2,6 +2,7 @@ package com.msintro.resource_service.services;
 
 import com.msintro.resource_service.dto.IdResponseDto;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.retry.annotation.Backoff;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Service;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class KafkaResourceProducer {
@@ -32,6 +34,7 @@ public class KafkaResourceProducer {
         kafkaTemplate
                 .send(topic, new IdResponseDto(id))
                 .get();
+        log.info("Sending resource to topic={}, resourceId={}", topic, id);
     }
 
 }

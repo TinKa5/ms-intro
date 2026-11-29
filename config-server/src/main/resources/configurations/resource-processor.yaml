@@ -18,6 +18,10 @@ spring:
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       properties:
         "[spring.json.type.mapping]": "statusResponseDto:com.msintro.resource_processor.dto.StatusResponseDto"
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
 
 server:
   port: 8083
@@ -34,14 +38,35 @@ kafka:
     resource: resource-topic
     status: status-topic
 
+logging:
+  config: classpath:logback.xml
+
 management:
   endpoints:
     web:
       exposure:
-        include: health
-
+        include: health,info,prometheus
   endpoint:
+    prometheus:
+      access: read-only
     health:
       show-details: always
       probes:
         enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_EXPORTER_ENDPOINT:http://localhost:4318}/v1/traces
+          transport: http
+  tracing:
+    sampling:
+      probability: 1.0
