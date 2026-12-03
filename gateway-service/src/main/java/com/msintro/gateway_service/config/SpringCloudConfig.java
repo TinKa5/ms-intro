@@ -1,4 +1,4 @@
-package com.msintro.gateway_service;
+package com.msintro.gateway_service.config;
 
 import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
