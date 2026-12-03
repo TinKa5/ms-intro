@@ -22,6 +22,10 @@ spring:
         # Ваші поточні налаштування залишаються без змін
         "[spring.json.trusted.packages]": "*"
         "[spring.json.type.mapping]": "statusResponseDto:com.msintro.resource_service.dto.StatusResponseDto"
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
 app:
   s3:
     bucket-name: ${AWS_S3_BUCKET}
@@ -63,13 +67,34 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,circuitbreakers,circuitbreakerevents
-
+        include: health,info,prometheus
   endpoint:
+    prometheus:
+      access: read-only
     health:
       show-details: always
       probes:
         enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_EXPORTER_ENDPOINT:http://localhost:4318}/v1/traces
+          transport: http
+  tracing:
+    sampling:
+      probability: 1.0
+
+logging:
+  config: classpath:logback.xml
 
 resilience4j:
   circuitbreaker:

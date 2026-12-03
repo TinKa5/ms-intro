@@ -1,5 +1,6 @@
 package com.msintro.resource_processor.configs;
 
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.Bean;
@@ -20,7 +21,7 @@ public class RestClientConfig {
     @Bean
     @LoadBalanced
     @Qualifier("loadBalancedRestClientBuilder")
-    public RestClient.Builder loadBalancedRestClientBuilder() {
-        return RestClient.builder();
+    public RestClient.Builder loadBalancedRestClientBuilder(ObservationRegistry observationRegistry) {
+        return RestClient.builder().observationRegistry(observationRegistry);
     }
 }
