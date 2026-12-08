@@ -1,4 +1,4 @@
-package com.msintro.gateway_service;
+package com.msintro.gateway_service.filter;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;

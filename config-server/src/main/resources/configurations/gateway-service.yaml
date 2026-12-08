@@ -5,6 +5,9 @@ eureka:
 
 logging:
   config: classpath:logback.xml
+  level:
+      org.springframework.security: DEBUG
+      org.springframework.cloud.gateway: DEBUG
 
 management:
   endpoints:
@@ -35,6 +38,13 @@ management:
   tracing:
     sampling:
       probability: 1.0
+
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_SERVICE_URL:http://localhost:8050}/realms/ms-intro-realm/protocol/openid-connect/certs
 
 
 server:
